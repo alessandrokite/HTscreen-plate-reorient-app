@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plate Re-Orient · HTS quadrant stamp (384 / 96-well)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='7' height='7' fill='%234e79a7'/%3E%3Crect x='9' width='7' height='7' fill='%23f28e2b'/%3E%3Crect y='9' width='7' height='7' fill='%2359a14f'/%3E%3Crect x='9' y='9' width='7' height='7' fill='%23e15759'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>Plate Re-Orient</h1>
+      <p class="tagline">HTS quadrant stamp for 384- and 96-well plates · well set A → well set B</p>
+    </div>
+  </header>
+
+  <nav class="tabs wrap" role="tablist">
+    <button role="tab" id="tab-upload" aria-controls="panel-upload" aria-selected="true">Upload</button>
+    <button role="tab" id="tab-columns" aria-controls="panel-columns" aria-selected="false">Input Columns</button>
+    <button role="tab" id="tab-results" aria-controls="panel-results" aria-selected="false" disabled>Results</button>
+    <button role="tab" id="tab-qc" aria-controls="panel-qc" aria-selected="false" disabled>QC</button>
+  </nav>
+
+  <main class="wrap">
+    <!-- ============================== Upload ============================== -->
+    <section id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
+      <p class="privacy">🔒 Your data never leaves your browser. All processing happens locally on this device.</p>
+
+      <fieldset class="format-picker">
+        <legend>Plate format</legend>
+        <label><input type="radio" name="plate-format" value="384" checked> 384-well <span class="muted">(A–P × 1–24)</span></label>
+        <label><input type="radio" name="plate-format" value="96"> 96-well <span class="muted">(A–H × 1–12)</span></label>
+      </fieldset>
+
+      <label id="dropzone" class="dropzone" for="file-input" tabindex="0">
+        <input id="file-input" type="file" accept=".csv,text/csv" hidden>
+        <span class="dz-icon" aria-hidden="true">⬆</span>
+        <span class="dz-main">Drag &amp; drop a plate map <strong>.csv</strong> here</span>
+        <span class="dz-sub">or <u>browse</u> to choose a file</span>
+      </label>
+      <p class="hint">
+        Only <code>plate_id</code> and <code>well_id</code> are required — see <a href="#" data-goto="columns">Input Columns</a>.
+        Want to try it first? <button type="button" class="linklike" id="load-sample">Load a sample plate map</button>.
+      </p>
+
+      <div id="file-info" class="file-info" hidden></div>
+
+      <div id="suffix-warning" class="alert warn" hidden>
+        <p><strong>This file name ends in <code id="suffix-found"></code>.</strong>
+          It looks like a file this tool already produced. Processing it again would double the
+          <code>_A</code> / <code>_B</code> labels (e.g. <code>plate_A_A</code>).</p>
+        <div class="actions">
+          <button type="button" id="suffix-continue" class="btn">Process anyway</button>
+          <button type="button" id="suffix-cancel" class="btn secondary">Choose another file</button>
+        </div>
+      </div>
+
+      <div id="mapping-panel" class="card" hidden>
+        <h2>Match your columns</h2>
+        <p>Some recognised columns were not found by exact name. Pick which column in your file supplies each
+          one. Required columns must be assigned; optional ones can be left as <em>none</em>. Best guesses are
+          pre-selected and <span class="guess-tag">highlighted</span> — please confirm them. Outputs will use the
+          recognised names.</p>
+        <table class="data mapping">
+          <thead><tr><th>Column</th><th></th><th>Description</th><th>Your file's column</th></tr></thead>
+          <tbody id="mapping-body"></tbody>
+        </table>
+        <div id="well-warning" class="alert warn" hidden>
+          <p><strong>⚠ Only <code>well_id</code> will be re-oriented.</strong> These well-position columns were
+            not found: <span id="well-missing"></span>. Any other column in your file that identifies the well
+            (a row letter, column number, padded well ID, well index…) would be copied unchanged and would be
+            <strong>wrong</strong> in well set B. Assign such columns above, or confirm there are none.</p>
+          <label class="confirm"><input type="checkbox" id="well-confirm"> No other columns in my file identify
+            the well — only <code>well_id</code> needs to be re-oriented.</label>
+        </div>
+        <div id="mapping-errors" class="alert error" hidden></div>
+        <details class="unmatched">
+          <summary>Columns in your file not assigned to a recognised column (passed through unchanged)</summary>
+          <p id="mapping-extras" class="muted"></p>
+        </details>
+        <div class="actions">
+          <button type="button" id="mapping-apply" class="btn" disabled>Apply mapping &amp; process</button>
+          <button type="button" id="mapping-cancel" class="btn secondary">Choose another file</button>
+        </div>
+      </div>
+
+      <div id="upload-error" class="alert error" hidden></div>
+    </section>
+
+    <!-- ======================= Required Input Columns ===================== -->
+    <section id="panel-columns" role="tabpanel" aria-labelledby="tab-columns" hidden>
+      <h2>Input columns</h2>
+      <p>Only <strong>plate_id</strong> and <strong>well_id</strong> are required. The other
+        <strong id="optional-count"></strong> recognised columns are optional: when present they are rewritten,
+        suffixed or used for sorting as described below. Any other columns are allowed and pass through unchanged
+        with their well. Headers are matched by exact spelling, in any order. If yours are named differently,
+        you'll be able to match them up after uploading.</p>
+
+      <div class="columns-layout">
+        <div class="card copy-card">
+          <h3>Copy the list</h3>
+          <p class="muted">One header per line — pastes down a single column in Excel / Sheets.</p>
+          <textarea id="columns-text" readonly rows="11" spellcheck="false" aria-label="Recognised column headers, one per line"></textarea>
+          <div class="actions stacked">
+            <button type="button" class="btn" id="copy-list">Copy list (one per line)</button>
+            <button type="button" class="btn secondary" id="copy-row">Copy as header row (comma-separated)</button>
+            <button type="button" class="btn secondary" id="download-template">Download template .csv</button>
+          </div>
+          <p id="copy-status" class="copy-status" role="status"></p>
+        </div>
+        <div>
+          <table class="data columns-table">
+            <thead><tr><th>#</th><th>Column</th><th></th><th>Description</th><th>Role</th></tr></thead>
+            <tbody id="columns-body"></tbody>
+          </table>
+          <ul id="columns-roles" class="muted roles"></ul>
+          <p class="muted">The outputs add one more column, <code>wellset_orientation</code>, set to
+            <code>A</code> or <code>B</code>. You don't need to supply it.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== Results ============================= -->
+    <section id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden>
+      <div id="results-status"></div>
+      <div id="results-summary" class="metric-grid"></div>
+
+      <h2>Downloads</h2>
+      <div class="downloads">
+        <div class="dl-card">
+          <h3>Well set B <span class="pill b">re-oriented</span></h3>
+          <p>The plate map after the quadrant stamp. Identifiers suffixed <code>_B</code>.</p>
+          <button type="button" class="btn" data-download="B"></button>
+        </div>
+        <div class="dl-card">
+          <h3>Well sets A + B <span class="pill">combined</span></h3>
+          <p>A (input layout) and B (re-oriented) stacked under one header, with a
+            <code>wellset_orientation</code> column.</p>
+          <button type="button" class="btn" data-download="AB"></button>
+        </div>
+        <div class="dl-card">
+          <h3>Well set A <span class="pill a">input layout</span></h3>
+          <p>Original well positions, identifiers suffixed <code>_A</code> to distinguish them from your input.</p>
+          <button type="button" class="btn" data-download="A"></button>
+        </div>
+      </div>
+
+      <h2>Spot checks</h2>
+      <div id="results-spot"></div>
+      <p><a href="#" data-goto="qc">Open the full QC →</a></p>
+    </section>
+
+    <!-- ================================ QC ================================ -->
+    <section id="panel-qc" role="tabpanel" aria-labelledby="tab-qc" hidden>
+      <div class="qc-toolbar">
+        <button type="button" class="btn" id="download-qc">Download QC report (.html)</button>
+        <button type="button" class="btn secondary" id="print-qc">Print / Save as PDF</button>
+      </div>
+      <h2>Summary &amp; self-checks</h2>
+      <div id="qc-metrics"></div>
+
+      <h2>Visual QC</h2>
+      <div class="plate-picker">
+        <label for="plate-select">Plate</label>
+        <select id="plate-select"></select>
+        <span class="muted">Hover any well for detail. The downloaded report includes the plate selected here.</span>
+      </div>
+      <p class="note" id="qc-boundary-note"></p>
+      <div id="qc-views"></div>
+    </section>
+  </main>
+
+  <footer class="wrap site-footer">
+    <details>
+      <summary>How the transform works</summary>
+      <pre>
+SOURCE (A)                               DESTINATION (B)
+     1 ....... 12 13 ..... 22 23 24           1 ..... 10 11 ....... 22 23 24
+   +-------------+-----------+-----+        +----------+-------------+-----+
+ A |     Q1      |    Q2     |     |      A |    Q4    |     Q3      |     |
+ H |             |           |     |  =>  H |          |             |     |
+   +-------------+-----------+     +        +----------+-------------+     +
+ I |     Q3      |    Q4     |     |      I |    Q2    |     Q1      |     |
+ P |             |           |     |      P |          |             |     |
+   +-------------+-----------+-----+        +----------+-------------+-----+
+
+384-well:  destination row = ((row − 1 + 8)  mod 16) + 1
+           destination col = ((col − 1 + 10) mod 22) + 1     columns 23–24 unchanged
+           Sanity check: A1 → I11, A13 → I1, A23 → A23
+
+96-well:   the same stamp at half resolution (96-well A1 = 384-well A1, A2, B1, B2)
+           destination row = ((row − 1 + 4) mod 8)  + 1
+           destination col = ((col − 1 + 5) mod 11) + 1      column 12 unchanged
+           Sanity check: A1 → E6, A7 → E1, A12 → A12</pre>
+    </details>
+  </footer>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
